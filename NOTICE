@@ -1,0 +1,6 @@
+mobile-use-mcp
+Copyright 2026 Contributors
+
+This product includes architectural concepts and reference implementations adapted from:
+- uiautomator2-mcp-server (Apache License 2.0): device connection pooling and auto-eviction patterns.
+- AutoGLM-GUI (Apache License 2.0): ADB screencap PNG CRLF normalization and black-frame detection patterns.

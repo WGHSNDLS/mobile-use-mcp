@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "harmony-mcp": {
+      "command": "/path/to/mobile-use-mcp/.venv/Scripts/python.exe",
+      "args": [
+        "-m",
+        "harmony_mcp",
+        "serve"
+      ],
+      "env": {
+        "HARMONY_MCP_HDC_PATH": "/path/to/hdc.exe",
+        "HARMONY_MCP_GUARDRAILS": "true",
+        "HARMONY_MCP_DEBUG_TRACE": "false"
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "phone-mcp": {
+      "command": "/path/to/mobile-use-mcp/.venv/Scripts/python.exe",
+      "args": [
+        "-m",
+        "phone_mcp",
+        "serve"
+      ],
+      "env": {
+        "PHONE_MCP_GUARDRAILS": "true",
+        "PHONE_MCP_DEBUG_TRACE": "false"
+      }
+    }
+  }
+}

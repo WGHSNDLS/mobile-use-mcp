@@ -1,0 +1,31 @@
+# Python & Virtual Environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local configs, runtime logs & temporary screenshots
+config.json
+*.local.json
+*.local.yml
+*.local.yaml
+logs/
+artifacts/
+*.log
+*.jsonl
+observe_*.jpg
+observe_*.png
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

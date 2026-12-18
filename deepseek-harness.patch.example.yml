@@ -1,0 +1,42 @@
+# DeepSeek Harness (dsh) MCP Patch 模板
+# 使用方式：
+# 1. 将 command 中的 python 路径和 HARMONY_MCP_HDC_PATH 替换为你的本机实际路径
+# 2. 合并进你的 cordis.patch.yml，或运行：dsh --patch deepseek-harness.patch.example.yml
+# 3. 挂载后工具名会自动映射为：
+#    - Android: mcp__phone-mcp__observe / mcp__phone-mcp__act / ...
+#    - HarmonyOS NEXT: mcp__harmony-mcp__observe / mcp__harmony-mcp__act / ...
+
+- insert:
+  - id: mcp-phone
+    name: '@deepseek-ai/dsh-mcp-client'
+    config:
+      serverName: phone-mcp
+      transport: stdio
+      command: '/path/to/mobile-use-mcp/.venv/Scripts/python.exe'
+      args:
+        - '-m'
+        - 'phone_mcp'
+        - 'serve'
+      env:
+        PHONE_MCP_GUARDRAILS: 'true'
+        PHONE_MCP_DEBUG_TRACE: 'false'
+        # 若 adb.exe 不在系统 PATH 中，可取消下一行注释并填写实际路径
+        # PHONE_MCP_ADB_PATH: '/path/to/platform-tools/adb.exe'
+      toolCallTimeoutMs: 60000
+
+  - id: mcp-harmony
+    name: '@deepseek-ai/dsh-mcp-client'
+    config:
+      serverName: harmony-mcp
+      transport: stdio
+      command: '/path/to/mobile-use-mcp/.venv/Scripts/python.exe'
+      args:
+        - '-m'
+        - 'harmony_mcp'
+        - 'serve'
+      env:
+        HARMONY_MCP_GUARDRAILS: 'true'
+        HARMONY_MCP_DEBUG_TRACE: 'false'
+        # 若 hdc.exe 不在系统 PATH 中，请填写实际路径
+        HARMONY_MCP_HDC_PATH: '/path/to/toolchains/hdc.exe'
+      toolCallTimeoutMs: 60000
