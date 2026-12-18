@@ -53,6 +53,7 @@ python -m harmony_mcp serve
 7. `transfer_media`：通过 `hdc file send / recv` 双向传输文件
 8. `hold_and_play_audio`：使用 `uinput -T -d/-u` 按住录音键并播放 PC 本地音频，结束后强制释放
 9. `wait_for_human`：锁屏、支付或生物识别场景暂停等待人工接管
+10. `wifi_connect`：免 USB 无线 HDC 直连、USB 一键转无线或断开无线（连后自动体检）
 
 ---
 
@@ -68,6 +69,9 @@ harmony-mcp act key --key back
 harmony-mcp act key --key home
 harmony-mcp media push ./demo.jpg /data/local/tmp/demo.jpg
 harmony-mcp hold-audio ./sample.wav --text "按住 说话"
+harmony-mcp wifi enable
+harmony-mcp wifi connect 192.168.1.20:5555
+harmony-mcp wifi disconnect 192.168.1.20:5555
 ```
 
 ---

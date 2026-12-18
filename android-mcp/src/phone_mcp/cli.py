@@ -25,6 +25,7 @@ from .media import transfer_device_media
 from .notifications import read_notifications
 from .observe import observe_screen
 from .voice import hold_and_play_audio
+from .wifi_ui import serve_wifi_ui
 
 app = typer.Typer(
     name="phone-mcp",
@@ -248,6 +249,15 @@ def cmd_wifi(
         _emit(disconnect_wifi_adb(address))
     else:
         _emit({"ok": False, "error": f"不支持的 wifi 子命令: {action}（可选: enable, connect, disconnect）"})
+
+
+@app.command("wifi-ui")
+def cmd_wifi_ui(
+    port: int = typer.Option(8765, "--port", "-p", help="本地 Web 向导监听端口（仅绑定 127.0.0.1）"),
+    no_browser: bool = typer.Option(False, "--no-browser", help="启动时不自动打开浏览器"),
+) -> None:
+    """Launch the local Web UI for wireless pairing & connection (no manual CLI commands)."""
+    serve_wifi_ui(port=port, open_browser=not no_browser)
 
 
 def main() -> None:

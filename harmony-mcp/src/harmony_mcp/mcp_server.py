@@ -227,24 +227,39 @@ async def wait_for_human(
 
 @mcp.tool()
 async def wifi_connect(
-    action: str = "enable",
+    action: str = "connect",
     address: str | None = None,
-    port: int = 5555,
+    ip: str | None = None,
+    port: int | None = None,
     device_id: str | None = None,
+    auto_doctor: bool = True,
 ) -> dict[str, Any]:
-    """一键切换或管理鸿蒙无线 HDC 连接：
-    - action='enable'：自动读取已插 USB 鸿蒙手机的 Wi-Fi IP，开启 tmode 端口并自动连接，成功后可安全拔线；
-    - action='connect'：连接指定无线地址（如 '192.168.1.10:5555'）；
+    """零命令行鸿蒙无线 HDC 连接工具（用户只需在对话框提供 IP 和端口，后端自动执行 tconn / tmode 与体检）：
+    - action='connect'：免 USB 直连（支持 address='IP:端口' 或分开传 ip + port）；
+    - action='enable'：USB 已连接时自动读取鸿蒙手机 Wi-Fi IP，开启 tmode 端口并连接；
     - action='disconnect'：断开指定无线 HDC 连接。
     """
     act = action.strip().lower()
     if act == "enable":
-        return await to_thread.run_sync(lambda: enable_wifi_hdc(device_id=device_id, port=port))
-    if act == "connect":
-        return await to_thread.run_sync(lambda: connect_wifi_hdc(address or ""))
-    if act == "disconnect":
-        return await to_thread.run_sync(lambda: disconnect_wifi_hdc(address or ""))
-    return {"ok": False, "error": f"不支持的 action: {action}（可选: enable, connect, disconnect）"}
+        res = await to_thread.run_sync(lambda: enable_wifi_hdc(device_id=device_id, port=port or 5555))
+    elif act == "connect":
+        res = await to_thread.run_sync(lambda: connect_wifi_hdc(address or "", ip=ip, port=port))
+    elif act == "disconnect":
+        res = await to_thread.run_sync(lambda: disconnect_wifi_hdc(address or "", ip=ip, port=port))
+    else:
+        return {"ok": False, "error": f"不支持的 action: {action}（可选: enable, connect, disconnect）"}
+
+    if auto_doctor and res.get("ok") and res.get("wifi_target"):
+        try:
+            doc = await run_doctor(device_id=res["wifi_target"])
+            res["doctor"] = {
+                "healthy": doc.get("healthy"),
+                "warnings": doc.get("warnings", []),
+                "blockers": doc.get("blockers", []),
+            }
+        except Exception as exc:
+            res["doctor_error"] = str(exc)
+    return res
 
 
 def serve_stdio() -> None:

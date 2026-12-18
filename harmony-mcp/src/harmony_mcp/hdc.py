@@ -373,31 +373,71 @@ def enable_wifi_hdc(device_id: str | None = None, *, port: int = 5555) -> dict[s
     }
 
 
-def connect_wifi_hdc(address: str) -> dict[str, Any]:
+def _normalize_endpoint(
+    address: str | None = None,
+    *,
+    ip: str | None = None,
+    port: int | str | None = None,
+    default_port: int | None = 5555,
+) -> str:
+    """Normalize user-entered IP:port strings (full-width colons, whitespace, or split fields)."""
+    raw = (address or "").strip().replace("：", ":").replace(" ", "")
+    if raw:
+        if ":" not in raw:
+            if port is not None and str(port).strip():
+                return f"{raw}:{str(port).strip()}"
+            if default_port is not None:
+                return f"{raw}:{default_port}"
+        return raw
+    clean_ip = (ip or "").strip().replace("：", ":").replace(" ", "")
+    if not clean_ip:
+        return ""
+    if ":" in clean_ip:
+        return clean_ip
+    if port is not None and str(port).strip():
+        return f"{clean_ip}:{str(port).strip()}"
+    if default_port is not None:
+        return f"{clean_ip}:{default_port}"
+    return clean_ip
+
+
+def connect_wifi_hdc(
+    address: str = "",
+    *,
+    ip: str | None = None,
+    port: int | str | None = None,
+) -> dict[str, Any]:
     """Connect to a HarmonyOS NEXT wireless HDC endpoint (`IP:PORT`)."""
-    addr = address.strip()
+    addr = _normalize_endpoint(address, ip=ip, port=port, default_port=5555)
     if not addr:
-        return {"ok": False, "action": "wifi_connect", "error": "请提供无线目标地址，例如 192.168.1.10:5555"}
-    if ":" not in addr:
-        addr = f"{addr}:5555"
+        return {"ok": False, "action": "wifi_connect", "error": "请提供无线目标地址，例如 192.168.1.20:5555"}
     proc = run_hdc(["tconn", addr], timeout=10.0, text=True)
     out = (proc.stdout or proc.stderr or "").strip()
     ok = proc.returncode == 0 and "fail" not in out.lower()
     return {
         "ok": ok,
         "action": "wifi_connect",
+        "status": "connected" if ok else "connect_failed",
         "wifi_target": addr,
         "detail": out,
+        "next_step": (
+            f"已无线连接到鸿蒙设备 {addr}；若手机弹出授权框请点击允许。"
+            if ok
+            else "连接失败：请确认手机已开启「无线调试」、端口号未刷新且与电脑在同一 Wi-Fi（无 AP 隔离）。"
+        ),
     }
 
 
-def disconnect_wifi_hdc(address: str) -> dict[str, Any]:
+def disconnect_wifi_hdc(
+    address: str = "",
+    *,
+    ip: str | None = None,
+    port: int | str | None = None,
+) -> dict[str, Any]:
     """Disconnect a wireless HDC target (`hdc tconn <IP:PORT> -remove`)."""
-    addr = address.strip()
+    addr = _normalize_endpoint(address, ip=ip, port=port, default_port=5555)
     if not addr:
         return {"ok": False, "action": "wifi_disconnect", "error": "请提供要断开的无线地址 IP:端口。"}
-    if ":" not in addr:
-        addr = f"{addr}:5555"
     proc = run_hdc(["tconn", addr, "-remove"], timeout=10.0, text=True)
     return {
         "ok": proc.returncode == 0,

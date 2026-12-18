@@ -298,28 +298,52 @@ async def wait_for_human(
 
 @mcp.tool()
 async def wifi_connect(
-    action: str = "enable",
+    action: str = "connect",
     address: str | None = None,
-    port: int = 5555,
+    ip: str | None = None,
+    port: int | None = None,
     pair_address: str | None = None,
+    pair_port: int | None = None,
     pair_code: str | None = None,
     device_id: str | None = None,
+    auto_doctor: bool = True,
 ) -> dict[str, Any]:
-    """一键切换或管理无线 ADB 连接：
-    - action='enable'：自动读取已插 USB 手机的 Wi-Fi IP，开启 tcpip 端口并自动连接，成功后可安全拔线；
-    - action='connect'：连接指定无线地址（如 '192.168.1.10:5555'），可选传入 Android 11+ pair_address 与 pair_code 完成免线配对；
+    """零命令行无线 ADB 连接工具（用户只需在对话框给出 IP、端口、配对码，由后端自动完成配对、连接与体检）：
+    - action='connect'：免 USB 直连或 Android 11+ 配对直连（支持 address='IP:端口' 或分开传 ip + port，可选 pair_address/pair_port + pair_code）；
+    - action='enable'：USB 已连接时自动读取手机 Wi-Fi IP，开启 tcpip 端口并连接，成功后可安全拔线；
     - action='disconnect'：断开指定或全部无线 ADB 连接。
+    当返回 status='paired_need_refresh_port' 时，表示配对已成功但手机调试端口已刷新，只需在对话框请用户提供最新端口后重新调用 connect 即可。
     """
     act = action.strip().lower()
     if act == "enable":
-        return await to_thread.run_sync(lambda: enable_wifi_adb(device_id=device_id, port=port))
-    if act == "connect":
-        return await to_thread.run_sync(
-            lambda: connect_wifi_adb(address or "", pair_address=pair_address, pair_code=pair_code)
+        res = await to_thread.run_sync(lambda: enable_wifi_adb(device_id=device_id, port=port or 5555))
+    elif act == "connect":
+        res = await to_thread.run_sync(
+            lambda: connect_wifi_adb(
+                address or "",
+                ip=ip,
+                port=port,
+                pair_address=pair_address,
+                pair_port=pair_port,
+                pair_code=pair_code,
+            )
         )
-    if act == "disconnect":
-        return await to_thread.run_sync(lambda: disconnect_wifi_adb(address))
-    return {"ok": False, "error": f"不支持的 action: {action}（可选: enable, connect, disconnect）"}
+    elif act == "disconnect":
+        res = await to_thread.run_sync(lambda: disconnect_wifi_adb(address))
+    else:
+        return {"ok": False, "error": f"不支持的 action: {action}（可选: enable, connect, disconnect）"}
+
+    if auto_doctor and res.get("ok") and res.get("wifi_target"):
+        try:
+            doc = await run_doctor(device_id=res["wifi_target"])
+            res["doctor"] = {
+                "healthy": doc.get("healthy"),
+                "warnings": doc.get("warnings", []),
+                "blockers": doc.get("blockers", []),
+            }
+        except Exception as exc:
+            res["doctor_error"] = str(exc)
+    return res
 
 
 def serve_stdio() -> None:

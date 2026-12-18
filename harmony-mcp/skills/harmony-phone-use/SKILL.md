@@ -15,3 +15,8 @@ Use this skill for **HarmonyOS NEXT (5+)** devices connected via Huawei `hdc`. (
 ## 2. Guardrails & Voice Input
 - Never guess lock PINs; pause via `wait_for_human` if locked or on payment/2FA screens.
 - Obtain explicit user confirmation (`confirm_token`) for payments, deletes, and outbound messages/voice (`hold_and_play_audio`).
+
+## 3. Conversational Wireless Pairing (Zero PowerShell for the User)
+- When the user wants to connect a HarmonyOS NEXT phone wirelessly, **do not ask them to run shell commands manually**.
+- Ask them to turn on `开发者选项 -> 无线调试` on the same Wi-Fi and send the shown `IP:port` in chat, then call `wifi_connect(action="connect", address=..., auto_doctor=True)` directly.
+- If the phone is currently connected via USB and the user wants to unplug, call `wifi_connect(action="enable")`.

@@ -13,6 +13,8 @@
 - [平台选型与能力对照表](#平台选型与能力对照表)
 - [仓库结构](#仓库结构)
 - [环境准备与手机配置](#环境准备与手机配置)
+  - [宿主电脑配置要求](docs/host-requirements.md)
+  - [免 USB 无线连接完整实战指南（对话框 / Web 表单 / CLI）](docs/wireless-setup.md)
   - [1. Android（含 HarmonyOS 2 / 3 / 4）](#1-android含-harmonyos-2--3--4)
   - [2. HarmonyOS NEXT（5.0+ 纯血鸿蒙）](#2-harmonyos-next50-纯血鸿蒙)
 - [安装与健康自检](#安装与健康自检)
@@ -142,13 +144,17 @@ mobile-use-mcp/
    - 同时开启 **USB 调试**、**USB 安装** 和 **USB 调试（安全设置）**。
 6. 用支持数据传输的 USB 线连接电脑，连接模式选择 **传输文件（MTP）**，并在手机弹窗勾选“始终允许”后点击允许。
 
-#### 无线 ADB（可选，释放 Type-C 口）
-手机和电脑连在同一 Wi-Fi 下，先插 USB 执行一次：
-```powershell
-adb tcpip 5555
-# 拔掉 USB 线，替换成手机局域网 IP（设置 -> WLAN -> 当前网络详情）
-adb connect 192.168.x.x:5555
-```
+#### 无线 ADB（支持全程免 USB 直连）
+无需手动开 PowerShell 敲命令，支持三种方式（完整步骤见 [`docs/wireless-setup.md`](docs/wireless-setup.md)）：
+1. **Agent 对话框直连（推荐）**：开启手机「开发者选项 → 无线调试」，直接把 IP、调试端口、配对端口和 6 位配对码发给 Codex / Antigravity / DeepSeek Harness，由后端 `wifi_connect` 自动完成配对、连接与体检。
+2. **本地 Web 表单向导**：运行 `.\.venv\Scripts\phone-mcp.exe wifi-ui` 打开浏览器表单填端口与配对码，点按钮即可。
+3. **命令行**：
+   ```powershell
+   # USB 一键转无线
+   .\.venv\Scripts\phone-mcp.exe wifi enable
+   # 或 Android 11+ 免 USB 配对并连接
+   .\.venv\Scripts\phone-mcp.exe wifi connect 192.168.1.10:40201 --pair-addr 192.168.1.10:46351 --pair-code 123456
+   ```
 
 ---
 
@@ -167,11 +173,12 @@ adb connect 192.168.x.x:5555
 3. 连接电脑后运行 `hdc list targets`，**解锁手机**并在弹出的 **「是否允许 USB 调试」** 对话框中勾选“始终允许”并点确定。
    - 若状态显示 `Unauthorized` 且未弹窗，可运行 `hdc kill -r` 或重新插拔 USB 线触发弹窗。
 
-#### 无线 HDC（可选）
-手机与电脑在同一 Wi-Fi 下，开启开发者选项中的无线调试，执行：
+#### 无线 HDC（支持全程免 USB 直连）
+手机与电脑在同一 Wi-Fi 下，开启开发者选项中的「无线调试」，直接在对话框告诉 Agent 手机 `IP:端口`（后端调用 `wifi_connect`），或打开 `phone-mcp wifi-ui` 切换到 HarmonyOS 标签填写，也可命令行执行：
 ```powershell
-hdc tconn 192.168.x.x:端口
+.\.venv\Scripts\harmony-mcp.exe wifi connect 192.168.1.20:5555
 ```
+详尽流程见 [`docs/wireless-setup.md`](docs/wireless-setup.md)。
 
 ---
 
@@ -409,6 +416,7 @@ phone-mcp hold-audio ./voice.wav --text "按住 说话"
 phone-mcp wifi enable
 phone-mcp wifi connect 192.168.1.10:5555 --pair-addr 192.168.1.10:37000 --pair-code 123456
 phone-mcp wifi disconnect
+phone-mcp wifi-ui                         # 启动本地可视化无线配对网页向导 (http://127.0.0.1:8765)
 
 # ===== HarmonyOS NEXT (harmony-mcp) =====
 harmony-mcp devices
@@ -490,7 +498,11 @@ harmony-mcp wifi disconnect 192.168.1.20:5555
    - `phone-mcp` 在每次 `type_text` 前都会记录当前默认输入法，并在 `finally` 中自动切回，正常使用不会丢失原输入法。
 4. **HarmonyOS NEXT 运行 `doctor` 提示 `Unauthorized`？**
    - 打开「USB 调试」开关后还需要第二次**信任电脑公钥弹窗**。请解锁手机查看弹窗，若未弹出可执行 `hdc kill -r` 或重新插拔数据线。
-5. **需要更多平台专项说明？**
+5. **Android 无线配对成功，但紧接着连接报 `10061 积极拒绝`？**
+   - 这是正常现象：配对完成后手机「无线调试」页面上的调试端口会自动刷新。**不需要重新配对**，看一眼手机页面最新端口直接重连即可（Web 向导和 Agent 对话框都会自动提示并高亮新端口输入）。
+6. **需要更多平台与环境专项说明？**
+   - 宿主电脑硬件与系统配置要求：[`docs/host-requirements.md`](docs/host-requirements.md)
+   - 免 USB 无线连接完整实战指南：[`docs/wireless-setup.md`](docs/wireless-setup.md)
    - Android 专项文档：[`android-mcp/README.md`](android-mcp/README.md)
    - HarmonyOS NEXT 专项文档：[`harmony-mcp/README.md`](harmony-mcp/README.md)
 

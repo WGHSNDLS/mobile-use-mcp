@@ -47,3 +47,12 @@ Use this skill whenever the user asks you to inspect or operate their Android ph
   - **ColorOS / Realme UI**: Developer Options -> enable `禁止权限监控` (Disable permission monitoring) and `USB调试（安全设置）`.
   - **OriginOS / vivo**: Developer Options -> enable `USB调试（安全设置）` / `允许模拟点击`.
 - Always check whether a soft keyboard changed IME after typing; `phone-mcp` attempts to restore the original IME after fallback input.
+
+## 5. Conversational Wireless Pairing (Zero PowerShell for the User)
+
+- When the user wants to connect wirelessly (without USB), **never ask the user to open PowerShell or run CLI commands manually**.
+- Guide the user directly in the chat dialog:
+  1. Ask them to enable `开发者选项 -> 无线调试` on the same Wi-Fi and send the **IP:port** (plus **pairing IP:port** and **6-digit pairing code** from `使用配对码配对设备` on first-time pairing).
+  2. Call `wifi_connect(action="connect", address=..., pair_address=..., pair_code=..., auto_doctor=True)` in the backend.
+  3. If `wifi_connect` returns `status="paired_need_refresh_port"` (pairing succeeded, but the debug port refreshed and returned 10061), tell the user pairing is already done, ask only for the **new debug port** shown on the phone's Wireless Debugging page, and call `wifi_connect(action="connect", ip=..., port=...)` without re-pairing.
+  4. If the phone is already attached via USB and the user wants to unplug it, simply call `wifi_connect(action="enable")`.

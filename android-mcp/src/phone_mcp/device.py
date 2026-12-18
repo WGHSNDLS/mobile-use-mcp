@@ -656,27 +656,87 @@ def enable_wifi_adb(device_id: str | None = None, *, port: int = 5555) -> dict[s
     }
 
 
-def connect_wifi_adb(
-    address: str,
+def _normalize_endpoint(
+    address: str | None = None,
     *,
+    ip: str | None = None,
+    port: int | str | None = None,
+    default_port: int | None = 5555,
+) -> str:
+    """Normalize user-entered IP:port strings (full-width colons, whitespace, or split fields)."""
+    raw = (address or "").strip().replace("：", ":").replace(" ", "")
+    if raw:
+        if ":" not in raw:
+            if port is not None and str(port).strip():
+                return f"{raw}:{str(port).strip()}"
+            if default_port is not None:
+                return f"{raw}:{default_port}"
+        return raw
+    clean_ip = (ip or "").strip().replace("：", ":").replace(" ", "")
+    if not clean_ip:
+        return ""
+    if ":" in clean_ip:
+        return clean_ip
+    if port is not None and str(port).strip():
+        return f"{clean_ip}:{str(port).strip()}"
+    if default_port is not None:
+        return f"{clean_ip}:{default_port}"
+    return clean_ip
+
+
+def connect_wifi_adb(
+    address: str = "",
+    *,
+    ip: str | None = None,
+    port: int | str | None = None,
     pair_address: str | None = None,
+    pair_port: int | str | None = None,
     pair_code: str | None = None,
 ) -> dict[str, Any]:
     """Connect (and optionally pair on Android 11+) to a wireless ADB endpoint."""
-    addr = address.strip()
-    if not addr:
-        return {"ok": False, "action": "wifi_connect", "error": "请提供无线目标地址，例如 192.168.1.10:5555"}
-    if ":" not in addr:
-        addr = f"{addr}:5555"
+    addr = _normalize_endpoint(address, ip=ip, port=port, default_port=5555 if (address or ip) else None)
+    pair_ip = ip or (addr.split(":", 1)[0] if ":" in addr else None)
+    pair_target = _normalize_endpoint(pair_address, ip=pair_ip if pair_port else None, port=pair_port, default_port=None)
+    clean_code = (pair_code or "").strip().replace(" ", "")
+
+    if not addr and not (pair_target and clean_code):
+        return {
+            "ok": False,
+            "action": "wifi_connect",
+            "error": "请提供无线目标地址（如 192.168.1.10:5555），或提供配对地址与 6 位配对码。",
+        }
 
     pair_detail: str | None = None
-    if pair_address or pair_code:
-        if not (pair_address and pair_code):
-            return {"ok": False, "action": "wifi_connect", "error": "配对模式需同时提供 pair_address 和 pair_code。"}
-        pair_proc = run_adb(["pair", pair_address.strip(), pair_code.strip()], timeout=15.0, text=True)
+    paired_ok = False
+    if pair_target or clean_code:
+        if not (pair_target and clean_code):
+            return {
+                "ok": False,
+                "action": "wifi_connect",
+                "error": "配对模式需同时提供配对地址（IP:配对端口）和 6 位配对码。",
+            }
+        pair_proc = run_adb(["pair", pair_target, clean_code], timeout=15.0, text=True)
         pair_detail = (pair_proc.stdout or pair_proc.stderr or "").strip()
         if pair_proc.returncode != 0 or "failed" in pair_detail.lower():
-            return {"ok": False, "action": "wifi_connect", "pair_detail": pair_detail, "error": f"无线配对失败: {pair_detail}"}
+            return {
+                "ok": False,
+                "action": "wifi_connect",
+                "status": "pair_failed",
+                "pair_target": pair_target,
+                "pair_detail": pair_detail,
+                "error": f"无线配对失败: {pair_detail}",
+                "next_step": "请重新点击手机「使用配对码配对设备」获取最新的配对端口与 6 位配对码后重试。",
+            }
+        paired_ok = True
+        if not addr:
+            return {
+                "ok": True,
+                "action": "wifi_pair",
+                "status": "paired_need_connect_port",
+                "pair_target": pair_target,
+                "pair_detail": pair_detail,
+                "next_step": "配对已成功！请查看手机「无线调试」主页面顶部当前的 IP 地址和端口，再调用 wifi_connect(action='connect', address='IP:端口') 完成连接。",
+            }
 
     conn_proc = run_adb(["connect", addr], timeout=10.0, text=True)
     conn_out = (conn_proc.stdout or conn_proc.stderr or "").strip()
@@ -690,17 +750,32 @@ def connect_wifi_adb(
     }
     if pair_detail:
         out["pair_detail"] = pair_detail
+    if ok:
+        out["status"] = "connected"
+        out["next_step"] = f"已通过无线 ADB 连接到 {addr}，现在可以直接操控手机。"
+    elif paired_ok:
+        out["status"] = "paired_need_refresh_port"
+        out["next_step"] = (
+            "配对已成功，但手机「无线调试」主页面的调试端口可能已刷新（常见于 10061 积极拒绝）。"
+            "请查看手机当前显示的最新 IP:端口，直接连接即可（无需再次输入配对码）。"
+        )
+    else:
+        out["status"] = "connect_failed"
+        out["next_step"] = (
+            "连接失败：请确认调试端口未刷新、电脑与手机在同一 Wi-Fi 且未开启 AP 隔离（校园网可尝试手机/电脑开热点互连）。"
+        )
     return out
 
 
 def disconnect_wifi_adb(address: str | None = None) -> dict[str, Any]:
     """Disconnect a specific wireless ADB device or all wireless ADB devices."""
-    args = ["disconnect", address.strip()] if address and address.strip() else ["disconnect"]
+    clean = _normalize_endpoint(address, default_port=None) if address else ""
+    args = ["disconnect", clean] if clean else ["disconnect"]
     proc = run_adb(args, timeout=10.0, text=True)
     _resolved_serial_cache.clear()
     return {
         "ok": proc.returncode == 0,
         "action": "wifi_disconnect",
-        "target": address or "all",
+        "target": clean or "all",
         "detail": (proc.stdout or proc.stderr or "").strip(),
     }

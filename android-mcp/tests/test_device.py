@@ -137,3 +137,43 @@ def test_enable_and_connect_wifi_adb(monkeypatch) -> None:
     assert res2["ok"] is True
     assert "Successfully paired" in res2["pair_detail"]
     dev_mod.clear_device_pool()
+
+
+def test_wifi_connect_paired_need_refresh_port_and_web_api(monkeypatch) -> None:
+    from phone_mcp import wifi_ui
+
+    def fake_run_adb(args, **kwargs):
+        cmd = " ".join(args)
+        if cmd == "pair 192.168.1.88:46351 123456":
+            return _FakeProc(0, "Successfully paired to 192.168.1.88:46351\n")
+        if cmd == "connect 192.168.1.88:40201":
+            return _FakeProc(0, "cannot connect to 192.168.1.88:40201: refused (10061)\n")
+        if cmd == "connect 192.168.1.88:36307":
+            return _FakeProc(0, "connected to 192.168.1.88:36307\n")
+        return _FakeProc(0, "")
+
+    monkeypatch.setattr(dev_mod, "run_adb", fake_run_adb)
+
+    # Full-width colon + split ip/port + paired ok but connect refused -> paired_need_refresh_port
+    res = wifi_ui._dispatch_wifi_request(
+        "/api/wifi/connect",
+        {
+            "platform": "android",
+            "ip": "192.168.1.88",
+            "port": "40201",
+            "pair_port": "46351",
+            "pair_code": "123 456",
+        },
+    )
+    assert res["ok"] is False
+    assert res["status"] == "paired_need_refresh_port"
+    assert "刷新" in res["next_step"]
+
+    # Reconnect with refreshed port succeeds without re-pairing
+    res_ok = wifi_ui._dispatch_wifi_request(
+        "/api/wifi/connect",
+        {"platform": "android", "address": "192.168.1.88：36307"},
+    )
+    assert res_ok["ok"] is True
+    assert res_ok["status"] == "connected"
+    assert "mobile-use-mcp 无线连接向导" in wifi_ui._HTML_PAGE

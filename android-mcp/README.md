@@ -59,6 +59,7 @@ python -m phone_mcp serve
 9. `transfer_media`：推送/拉取媒体文件，支持触发 MediaStore 刷新与本机播放
 10. `hold_and_play_audio`：长按录音按钮 + 播放本机 PC 音频 + `finally` 保证抬手
 11. `wait_for_human`：锁屏、`FLAG_SECURE` 或人脸/支付场景暂停等待人工接管
+12. `wifi_connect`：零命令行免 USB 无线配对直连、USB 一键转无线或断开无线（连后自动体检）
 
 ---
 
@@ -77,6 +78,9 @@ phone-mcp clipboard write --text "测试剪贴板"
 phone-mcp clipboard read
 phone-mcp media push ./demo.jpg
 phone-mcp hold-audio ./sample.wav --text "按住 说话"
+phone-mcp wifi-ui                                    # 打开本地浏览器无线配对表单向导
+phone-mcp wifi enable                                # USB 一键转无线
+phone-mcp wifi connect 192.168.1.10:36307            # 已配对直接无线重连
 ```
 
 ---
