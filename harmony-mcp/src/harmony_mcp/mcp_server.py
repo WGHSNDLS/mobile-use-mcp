@@ -14,7 +14,14 @@ from mcp.types import TextContent
 from .actions import perform_action, perform_batch_actions
 from .app_control import control_app
 from .doctor import run_doctor
-from .hdc import collect_device_state, list_devices, resolve_device_serial
+from .hdc import (
+    collect_device_state,
+    connect_wifi_hdc,
+    disconnect_wifi_hdc,
+    enable_wifi_hdc,
+    list_devices,
+    resolve_device_serial,
+)
 from .media import transfer_device_media
 from .observe import observe_screen
 from .voice import hold_and_play_audio as _hold_and_play_audio
@@ -216,6 +223,28 @@ async def wait_for_human(
         "next_step": next_step or "请用户在鸿蒙设备上完成操作后告知继续，再调用 observe 确认最新页面。",
         "device_state": state_dict,
     }
+
+
+@mcp.tool()
+async def wifi_connect(
+    action: str = "enable",
+    address: str | None = None,
+    port: int = 5555,
+    device_id: str | None = None,
+) -> dict[str, Any]:
+    """一键切换或管理鸿蒙无线 HDC 连接：
+    - action='enable'：自动读取已插 USB 鸿蒙手机的 Wi-Fi IP，开启 tmode 端口并自动连接，成功后可安全拔线；
+    - action='connect'：连接指定无线地址（如 '192.168.1.10:5555'）；
+    - action='disconnect'：断开指定无线 HDC 连接。
+    """
+    act = action.strip().lower()
+    if act == "enable":
+        return await to_thread.run_sync(lambda: enable_wifi_hdc(device_id=device_id, port=port))
+    if act == "connect":
+        return await to_thread.run_sync(lambda: connect_wifi_hdc(address or ""))
+    if act == "disconnect":
+        return await to_thread.run_sync(lambda: disconnect_wifi_hdc(address or ""))
+    return {"ok": False, "error": f"不支持的 action: {action}（可选: enable, connect, disconnect）"}
 
 
 def serve_stdio() -> None:

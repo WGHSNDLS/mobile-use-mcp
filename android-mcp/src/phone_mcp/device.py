@@ -578,3 +578,129 @@ def collect_device_state(
         current_activity=current_act,
         current_ime=get_current_ime(serial) if include_ime else None,
     )
+
+
+_IPV4_RE = re.compile(r"\b(?:inet\s+(?:addr:)?|src\s+)(\d{1,3}(?:\.\d{1,3}){3})\b")
+
+
+def _extract_lan_ip(text: str) -> str | None:
+    for m in _IPV4_RE.finditer(text or ""):
+        ip = m.group(1)
+        if not ip.startswith(("127.", "169.254.", "0.")):
+            return ip
+    return None
+
+
+def get_device_wifi_ip(serial: str) -> str | None:
+    """Read the attached Android device's current Wi-Fi LAN IPv4 address."""
+    for cmd in (
+        ["shell", "ip", "-f", "inet", "addr", "show", "wlan0"],
+        ["shell", "ip", "route"],
+        ["shell", "ifconfig", "wlan0"],
+    ):
+        proc = run_adb(cmd, serial=serial, timeout=5.0, text=True)
+        if proc.returncode == 0 and proc.stdout:
+            ip = _extract_lan_ip(proc.stdout)
+            if ip:
+                return ip
+    return None
+
+
+def enable_wifi_adb(device_id: str | None = None, *, port: int = 5555) -> dict[str, Any]:
+    """Switch an attached USB Android phone to wireless ADB and connect automatically."""
+    if port < 1024 or port > 65535:
+        return {"ok": False, "action": "wifi_enable", "error": f"端口无效: {port}（请使用 1024–65535）"}
+
+    devices = list_devices()
+    usb_online = [d for d in devices if d.state == "device" and d.transport == "usb"]
+    if device_id:
+        serial = resolve_device_serial(device_id)
+    elif len(usb_online) == 1:
+        serial = usb_online[0].serial
+    else:
+        serial = resolve_device_serial(None)
+
+    ip = get_device_wifi_ip(serial)
+    if not ip:
+        return {
+            "ok": False,
+            "action": "wifi_enable",
+            "serial": serial,
+            "error": "未检测到手机 Wi-Fi 局域网 IP。请先确认手机已连接与电脑相同的 Wi-Fi。",
+        }
+
+    tcpip_proc = run_adb(["tcpip", str(port)], serial=serial, timeout=10.0, text=True)
+    if tcpip_proc.returncode != 0:
+        return {
+            "ok": False,
+            "action": "wifi_enable",
+            "serial": serial,
+            "error": f"开启 adb tcpip {port} 失败: {(tcpip_proc.stderr or tcpip_proc.stdout).strip()}",
+        }
+
+    time.sleep(1.0)
+    target = f"{ip}:{port}"
+    conn_proc = run_adb(["connect", target], timeout=10.0, text=True)
+    conn_out = (conn_proc.stdout or conn_proc.stderr or "").strip()
+    ok = conn_proc.returncode == 0 and ("connected to" in conn_out.lower() or "already connected" in conn_out.lower())
+    _resolved_serial_cache.clear()
+    return {
+        "ok": ok,
+        "action": "wifi_enable",
+        "usb_serial": serial,
+        "ip": ip,
+        "port": port,
+        "wifi_target": target,
+        "detail": conn_out,
+        "next_step": f"无线 ADB 已就绪（{target}），现在可以安全拔掉 USB 线。" if ok else "请确认电脑与手机在同一 Wi-Fi 网段且路由器未开启 AP 隔离。",
+    }
+
+
+def connect_wifi_adb(
+    address: str,
+    *,
+    pair_address: str | None = None,
+    pair_code: str | None = None,
+) -> dict[str, Any]:
+    """Connect (and optionally pair on Android 11+) to a wireless ADB endpoint."""
+    addr = address.strip()
+    if not addr:
+        return {"ok": False, "action": "wifi_connect", "error": "请提供无线目标地址，例如 192.168.1.10:5555"}
+    if ":" not in addr:
+        addr = f"{addr}:5555"
+
+    pair_detail: str | None = None
+    if pair_address or pair_code:
+        if not (pair_address and pair_code):
+            return {"ok": False, "action": "wifi_connect", "error": "配对模式需同时提供 pair_address 和 pair_code。"}
+        pair_proc = run_adb(["pair", pair_address.strip(), pair_code.strip()], timeout=15.0, text=True)
+        pair_detail = (pair_proc.stdout or pair_proc.stderr or "").strip()
+        if pair_proc.returncode != 0 or "failed" in pair_detail.lower():
+            return {"ok": False, "action": "wifi_connect", "pair_detail": pair_detail, "error": f"无线配对失败: {pair_detail}"}
+
+    conn_proc = run_adb(["connect", addr], timeout=10.0, text=True)
+    conn_out = (conn_proc.stdout or conn_proc.stderr or "").strip()
+    ok = conn_proc.returncode == 0 and ("connected to" in conn_out.lower() or "already connected" in conn_out.lower())
+    _resolved_serial_cache.clear()
+    out: dict[str, Any] = {
+        "ok": ok,
+        "action": "wifi_connect",
+        "wifi_target": addr,
+        "detail": conn_out,
+    }
+    if pair_detail:
+        out["pair_detail"] = pair_detail
+    return out
+
+
+def disconnect_wifi_adb(address: str | None = None) -> dict[str, Any]:
+    """Disconnect a specific wireless ADB device or all wireless ADB devices."""
+    args = ["disconnect", address.strip()] if address and address.strip() else ["disconnect"]
+    proc = run_adb(args, timeout=10.0, text=True)
+    _resolved_serial_cache.clear()
+    return {
+        "ok": proc.returncode == 0,
+        "action": "wifi_disconnect",
+        "target": address or "all",
+        "detail": (proc.stdout or proc.stderr or "").strip(),
+    }

@@ -126,12 +126,36 @@ def test_hdc_list_and_mcp_cli(monkeypatch) -> None:
             names = {t.name for t in await client.list_tools()}
             assert {
                 "device_status", "doctor", "observe", "act", "batch_act",
-                "app_control", "transfer_media", "hold_and_play_audio", "wait_for_human",
+                "app_control", "transfer_media", "hold_and_play_audio", "wait_for_human", "wifi_connect",
             }.issubset(names)
 
     asyncio.run(_check_mcp())
 
     res = CliRunner().invoke(app, ["--help"])
     assert res.exit_code == 0
-    for cmd in ("serve", "devices", "doctor", "observe", "act", "app", "media", "hold-audio"):
+    for cmd in ("serve", "devices", "doctor", "observe", "act", "app", "media", "hold-audio", "wifi"):
         assert cmd in res.stdout
+
+
+def test_enable_and_connect_wifi_hdc(monkeypatch) -> None:
+    def fake_run_hdc(args, **kwargs):
+        cmd = " ".join(args)
+        if cmd == "list targets":
+            return _FakeProc(0, "HAR_USB_01\n")
+        if cmd == "shell ifconfig wlan0":
+            return _FakeProc(0, "wlan0 Link encap:Ethernet\n  inet addr:192.168.2.66 Bcast:192.168.2.255\n")
+        if cmd == "tmode port 5555":
+            return _FakeProc(0, "Set device run mode successful.\n")
+        if cmd == "tconn 192.168.2.66:5555":
+            return _FakeProc(0, "Connect OK\n")
+        return _FakeProc(0, "")
+
+    monkeypatch.setattr(hdc_mod, "run_hdc", fake_run_hdc)
+    monkeypatch.setattr(hdc_mod.time, "sleep", lambda _s: None)
+
+    res = hdc_mod.enable_wifi_hdc(port=5555)
+    assert res["ok"] is True
+    assert res["wifi_target"] == "192.168.2.66:5555"
+
+    res2 = hdc_mod.connect_wifi_hdc("192.168.2.66:5555")
+    assert res2["ok"] is True

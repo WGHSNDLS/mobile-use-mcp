@@ -14,7 +14,14 @@ from mcp.types import TextContent
 from .actions import perform_action, perform_batch_actions
 from .app_control import control_app
 from .clipboard import sync_device_clipboard
-from .device import collect_device_state, list_devices, use_device
+from .device import (
+    collect_device_state,
+    connect_wifi_adb,
+    disconnect_wifi_adb,
+    enable_wifi_adb,
+    list_devices,
+    use_device,
+)
 from .doctor import run_doctor
 from .media import transfer_device_media
 from .notifications import read_notifications
@@ -287,6 +294,32 @@ async def wait_for_human(
         "next_step": next_step or "请用户在手机上完成操作后告知继续，Agent 再调用 observe 确认最新页面。",
         "device_state": state_dict,
     }
+
+
+@mcp.tool()
+async def wifi_connect(
+    action: str = "enable",
+    address: str | None = None,
+    port: int = 5555,
+    pair_address: str | None = None,
+    pair_code: str | None = None,
+    device_id: str | None = None,
+) -> dict[str, Any]:
+    """一键切换或管理无线 ADB 连接：
+    - action='enable'：自动读取已插 USB 手机的 Wi-Fi IP，开启 tcpip 端口并自动连接，成功后可安全拔线；
+    - action='connect'：连接指定无线地址（如 '192.168.1.10:5555'），可选传入 Android 11+ pair_address 与 pair_code 完成免线配对；
+    - action='disconnect'：断开指定或全部无线 ADB 连接。
+    """
+    act = action.strip().lower()
+    if act == "enable":
+        return await to_thread.run_sync(lambda: enable_wifi_adb(device_id=device_id, port=port))
+    if act == "connect":
+        return await to_thread.run_sync(
+            lambda: connect_wifi_adb(address or "", pair_address=pair_address, pair_code=pair_code)
+        )
+    if act == "disconnect":
+        return await to_thread.run_sync(lambda: disconnect_wifi_adb(address))
+    return {"ok": False, "error": f"不支持的 action: {action}（可选: enable, connect, disconnect）"}
 
 
 def serve_stdio() -> None:

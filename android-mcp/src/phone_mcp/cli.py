@@ -11,7 +11,14 @@ import typer
 from .actions import perform_action
 from .app_control import control_app
 from .clipboard import sync_device_clipboard
-from .device import collect_device_state, list_devices, use_device
+from .device import (
+    collect_device_state,
+    connect_wifi_adb,
+    disconnect_wifi_adb,
+    enable_wifi_adb,
+    list_devices,
+    use_device,
+)
 from .doctor import run_doctor
 from .mcp_server import serve_stdio
 from .media import transfer_device_media
@@ -220,6 +227,27 @@ def cmd_hold_audio(
             )
         )
     )
+
+
+@app.command("wifi")
+def cmd_wifi(
+    action: str = typer.Argument(..., help="enable（USB 一键转无线）| connect | disconnect"),
+    address: str | None = typer.Argument(None, help="无线地址 IP:端口（connect/disconnect 可选）"),
+    port: int = typer.Option(5555, "--port", "-p", help="enable 时开启的无线 ADB 端口"),
+    pair_addr: str | None = typer.Option(None, "--pair-addr", help="Android 11+ 无线配对 IP:端口"),
+    pair_code: str | None = typer.Option(None, "--pair-code", help="Android 11+ 6 位配对码"),
+    device: str | None = typer.Option(None, "--device", "-d", help="指定 USB 设备序列号"),
+) -> None:
+    """Enable, connect, or disconnect wireless ADB."""
+    act = action.strip().lower()
+    if act == "enable":
+        _emit(enable_wifi_adb(device_id=device, port=port))
+    elif act == "connect":
+        _emit(connect_wifi_adb(address or "", pair_address=pair_addr, pair_code=pair_code))
+    elif act == "disconnect":
+        _emit(disconnect_wifi_adb(address))
+    else:
+        _emit({"ok": False, "error": f"不支持的 wifi 子命令: {action}（可选: enable, connect, disconnect）"})
 
 
 def main() -> None:

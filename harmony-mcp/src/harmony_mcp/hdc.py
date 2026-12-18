@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -295,3 +296,112 @@ def collect_device_state(serial: str) -> HarmonyDeviceState:
         current_bundle=bundle,
         current_ability=ability,
     )
+
+
+_IPV4_RE = re.compile(r"\b(?:inet\s+(?:addr:)?|src\s+)(\d{1,3}(?:\.\d{1,3}){3})\b")
+
+
+def _extract_lan_ip(text: str) -> str | None:
+    for m in _IPV4_RE.finditer(text or ""):
+        ip = m.group(1)
+        if not ip.startswith(("127.", "169.254.", "0.")):
+            return ip
+    return None
+
+
+def get_device_wifi_ip(serial: str) -> str | None:
+    """Read the attached HarmonyOS device's current Wi-Fi LAN IPv4 address."""
+    for cmd in (
+        ["shell", "ifconfig", "wlan0"],
+        ["shell", "ip", "-f", "inet", "addr", "show", "wlan0"],
+        ["shell", "ip", "route"],
+    ):
+        proc = run_hdc(cmd, serial=serial, timeout=5.0, text=True)
+        if proc.returncode == 0 and proc.stdout:
+            ip = _extract_lan_ip(proc.stdout)
+            if ip:
+                return ip
+    return None
+
+
+def enable_wifi_hdc(device_id: str | None = None, *, port: int = 5555) -> dict[str, Any]:
+    """Switch an attached USB HarmonyOS NEXT device to wireless HDC and connect."""
+    if port < 1024 or port > 65535:
+        return {"ok": False, "action": "wifi_enable", "error": f"端口无效: {port}（请使用 1024–65535）"}
+
+    devices = list_devices()
+    usb_online = [d for d in devices if d.transport == "usb" and d.state != "unauthorized"]
+    if device_id:
+        serial = resolve_device_serial(device_id)
+    elif len(usb_online) == 1:
+        serial = usb_online[0].serial
+    else:
+        serial = resolve_device_serial(None)
+
+    ip = get_device_wifi_ip(serial)
+    if not ip:
+        return {
+            "ok": False,
+            "action": "wifi_enable",
+            "serial": serial,
+            "error": "未检测到鸿蒙手机 Wi-Fi 局域网 IP。请确认手机已连接与电脑相同的 Wi-Fi。",
+        }
+
+    tmode_proc = run_hdc(["tmode", "port", str(port)], serial=serial, timeout=10.0, text=True)
+    if tmode_proc.returncode != 0:
+        return {
+            "ok": False,
+            "action": "wifi_enable",
+            "serial": serial,
+            "error": f"开启 hdc tmode port {port} 失败: {(tmode_proc.stderr or tmode_proc.stdout).strip()}",
+        }
+
+    time.sleep(1.0)
+    target = f"{ip}:{port}"
+    conn_proc = run_hdc(["tconn", target], timeout=10.0, text=True)
+    conn_out = (conn_proc.stdout or conn_proc.stderr or "").strip()
+    ok = conn_proc.returncode == 0 and "fail" not in conn_out.lower()
+    return {
+        "ok": ok,
+        "action": "wifi_enable",
+        "usb_serial": serial,
+        "ip": ip,
+        "port": port,
+        "wifi_target": target,
+        "detail": conn_out,
+        "next_step": f"无线 HDC 已就绪（{target}），现在可以安全拔掉 USB 线。" if ok else "请确认电脑与手机在同一 Wi-Fi 网段，或直接从手机「无线调试」页面获取 IP:端口后使用 wifi connect。",
+    }
+
+
+def connect_wifi_hdc(address: str) -> dict[str, Any]:
+    """Connect to a HarmonyOS NEXT wireless HDC endpoint (`IP:PORT`)."""
+    addr = address.strip()
+    if not addr:
+        return {"ok": False, "action": "wifi_connect", "error": "请提供无线目标地址，例如 192.168.1.10:5555"}
+    if ":" not in addr:
+        addr = f"{addr}:5555"
+    proc = run_hdc(["tconn", addr], timeout=10.0, text=True)
+    out = (proc.stdout or proc.stderr or "").strip()
+    ok = proc.returncode == 0 and "fail" not in out.lower()
+    return {
+        "ok": ok,
+        "action": "wifi_connect",
+        "wifi_target": addr,
+        "detail": out,
+    }
+
+
+def disconnect_wifi_hdc(address: str) -> dict[str, Any]:
+    """Disconnect a wireless HDC target (`hdc tconn <IP:PORT> -remove`)."""
+    addr = address.strip()
+    if not addr:
+        return {"ok": False, "action": "wifi_disconnect", "error": "请提供要断开的无线地址 IP:端口。"}
+    if ":" not in addr:
+        addr = f"{addr}:5555"
+    proc = run_hdc(["tconn", addr, "-remove"], timeout=10.0, text=True)
+    return {
+        "ok": proc.returncode == 0,
+        "action": "wifi_disconnect",
+        "wifi_target": addr,
+        "detail": (proc.stdout or proc.stderr or "").strip(),
+    }

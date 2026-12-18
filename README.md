@@ -356,6 +356,7 @@ HARMONY_MCP_DEBUG_TRACE = "false"
 | `transfer_media` | PC ↔ 手机媒体/文件互传，支持触发相册扫描与直接播放 | `action` (`push`/`pull`/`play`), `local_path`, `remote_path`, `media_type` |
 | `hold_and_play_audio` | 按住手机录音按钮 + 播放本机音频 + `finally` 保证抬手 | `audio_path`, `ref`/`text`/`resource_id`/`x`/`y`, `pre_delay_ms=350`, `post_delay_ms=300`, `confirm_token`, `observe_after=True` |
 | `wait_for_human` | 遇到锁屏、支付、人脸验证等场景暂停等待人工接管 | `reason`, `instruction` |
+| `wifi_connect` | 一键 USB 转无线 ADB（自动取 IP 并连接）、Android 11+ 配对连接或断开无线 | `action` (`enable`/`connect`/`disconnect`), `address`, `port=5555`, `pair_address`, `pair_code` |
 
 ---
 
@@ -372,6 +373,7 @@ HARMONY_MCP_DEBUG_TRACE = "false"
 | `transfer_media` | 基于 `hdc file send / recv` 的文件推送与拉取 | `action` (`push`/`pull`), `local_path`, `remote_path` |
 | `hold_and_play_audio` | 使用 `uinput -T -d/-u` 长按录音按钮并播放 PC 本地音频 | `audio_path`, `ref`/`text`/`element_id`/`x`/`y`, `pre_delay_ms=350`, `post_delay_ms=300`, `confirm_token`, `observe_after=True` |
 | `wait_for_human` | 暂停并提示用户人工处理锁屏、支付或生物认证 | `reason`, `instruction` |
+| `wifi_connect` | 一键 USB 转无线 HDC（自动取 IP 并 `tmode`/`tconn`）、连接或断开无线 | `action` (`enable`/`connect`/`disconnect`), `address`, `port=5555` |
 
 ---
 
@@ -404,6 +406,9 @@ phone-mcp clipboard write --text "hello 中文"
 phone-mcp clipboard read
 phone-mcp media push ./demo.jpg
 phone-mcp hold-audio ./voice.wav --text "按住 说话"
+phone-mcp wifi enable
+phone-mcp wifi connect 192.168.1.10:5555 --pair-addr 192.168.1.10:37000 --pair-code 123456
+phone-mcp wifi disconnect
 
 # ===== HarmonyOS NEXT (harmony-mcp) =====
 harmony-mcp devices
@@ -417,6 +422,9 @@ harmony-mcp act key --key back
 harmony-mcp act key --key home
 harmony-mcp media push ./demo.jpg /data/local/tmp/demo.jpg
 harmony-mcp hold-audio ./voice.wav --text "按住 说话"
+harmony-mcp wifi enable
+harmony-mcp wifi connect 192.168.1.20:5555
+harmony-mcp wifi disconnect 192.168.1.20:5555
 ```
 
 ---

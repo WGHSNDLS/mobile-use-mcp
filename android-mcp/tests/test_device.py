@@ -105,3 +105,35 @@ def test_collect_device_state_caches_static_props(monkeypatch) -> None:
     assert s2.current_ime is None
 
     dev_mod.clear_device_pool()
+
+
+def test_enable_and_connect_wifi_adb(monkeypatch) -> None:
+    dev_mod.clear_device_pool()
+    calls: list[list[str]] = []
+
+    def fake_run_adb(args, **kwargs):
+        calls.append(list(args))
+        cmd = " ".join(args)
+        if cmd == "devices -l":
+            return _FakeProc(0, "List of devices attached\nUSB_SER1 device model:MOCK\n")
+        if "addr show wlan0" in cmd:
+            return _FakeProc(0, "24: wlan0: <UP>\n    inet 192.168.1.88/24 brd 192.168.1.255 scope global wlan0\n")
+        if cmd == "tcpip 5555":
+            return _FakeProc(0, "restarting in TCP mode port: 5555\n")
+        if cmd == "connect 192.168.1.88:5555":
+            return _FakeProc(0, "connected to 192.168.1.88:5555\n")
+        if cmd == "pair 192.168.1.88:37000 123456":
+            return _FakeProc(0, "Successfully paired to 192.168.1.88:37000\n")
+        return _FakeProc(0, "")
+
+    monkeypatch.setattr(dev_mod, "run_adb", fake_run_adb)
+    monkeypatch.setattr(dev_mod.time, "sleep", lambda _s: None)
+
+    res = dev_mod.enable_wifi_adb(port=5555)
+    assert res["ok"] is True
+    assert res["wifi_target"] == "192.168.1.88:5555"
+
+    res2 = dev_mod.connect_wifi_adb("192.168.1.88:5555", pair_address="192.168.1.88:37000", pair_code="123456")
+    assert res2["ok"] is True
+    assert "Successfully paired" in res2["pair_detail"]
+    dev_mod.clear_device_pool()
